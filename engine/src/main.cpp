@@ -1,7 +1,11 @@
+#include "EnginePipeline.hpp"
 #include "MatchingEngine.hpp"
 
+#include <atomic>
 #include <iomanip>
 #include <iostream>
+#include <thread>
+#include <vector>
 
 namespace {
 
@@ -81,6 +85,33 @@ int main() {
 
     std::cout << "\nSubmitting oversized order (qty=999999) to test pre-trade risk...\n";
     printResult(engine.submitOrder(obme::OrderSide::Buy, obme::OrderType::Limit, 10000, 999999));
+
+    std::cout << "\n--- Phase 3: Multithreaded Pipeline Demo ---\n";
+    obme::EnginePipeline pipeline;
+    std::atomic<int> tradeCount{0};
+    pipeline.setMarketDataCallback([&tradeCount](const obme::MarketDataEvent& ev) {
+        if (ev.type == obme::MarketDataEventType::TradeExecuted) {
+            tradeCount.fetch_add(1);
+        }
+    });
+    pipeline.start();
+
+    std::vector<std::thread> producers;
+    for (int p = 0; p < 2; ++p) {
+        producers.emplace_back([&pipeline, p]() {
+            for (int i = 0; i < 5; ++i) {
+                auto side = (p == 0) ? obme::OrderSide::Buy : obme::OrderSide::Sell;
+                static_cast<void>(pipeline.submitOrder(side, obme::OrderType::Limit, 10000, 10).get());
+            }
+        });
+    }
+    for (auto& t : producers) {
+        t.join();
+    }
+    pipeline.stop();
+
+    std::cout << "Pipeline processed " << pipeline.getCommandsProcessed()
+              << " commands, executed " << tradeCount.load() << " trades.\n";
 
     return 0;
 }
