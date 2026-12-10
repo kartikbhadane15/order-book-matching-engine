@@ -73,7 +73,9 @@ int runServerMode(std::uint16_t tcpPort, std::uint16_t wsPort, bool enableSim) {
     obme::EnginePipeline pipeline;
     obme::TcpServer tcp(pipeline, tcpPort);
     obme::WebSocketServer ws(pipeline, wsPort);
-    obme::MarketSimulator simulator(pipeline);
+    obme::SimulatorConfig simCfg;
+    simCfg.ordersPerSecond = 2;
+    obme::MarketSimulator simulator(pipeline, simCfg);
 
     std::atomic<std::uint64_t> tradesExecuted{0};
     pipeline.setMarketDataCallback([&](const obme::MarketDataEvent& ev) {

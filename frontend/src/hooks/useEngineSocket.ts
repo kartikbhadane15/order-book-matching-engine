@@ -11,7 +11,7 @@ import type {
 } from '../types/engine';
 
 const DEFAULT_WS_URL = 'ws://127.0.0.1:9002';
-const MAX_HISTORY = 200;
+const MAX_HISTORY = 50;
 
 export interface EngineState {
   status: ConnectionStatus;

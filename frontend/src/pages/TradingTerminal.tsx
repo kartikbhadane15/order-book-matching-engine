@@ -304,7 +304,7 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
             <span className="text-right">Time</span>
           </div>
           <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
-            {state.trades.slice(0, 25).map((t) => (
+            {state.trades.slice(0, 12).map((t) => (
               <div
                 key={`trade-${t.id}-${t.sequence}`}
                 className="grid grid-cols-4 font-mono text-xs text-slate-200"
@@ -334,7 +334,8 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
       {/* Active Orders */}
       <div className="rounded-lg border border-slate-800 bg-slate-900 p-4">
         <h2 className="mb-2 text-sm font-semibold text-slate-200">
-          Your Open / Waiting Orders ({activeOrders.length})
+          Your Open / Waiting Orders ({Math.min(activeOrders.length, 10)}
+          {activeOrders.length > 10 ? ` of ${activeOrders.length}` : ''})
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left font-mono text-xs">
@@ -350,7 +351,7 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {activeOrders.map((o) => (
+              {activeOrders.slice(0, 10).map((o) => (
                 <tr key={o.id}>
                   <td className="py-2 text-slate-300">#{o.id}</td>
                   <td className={o.side === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}>
