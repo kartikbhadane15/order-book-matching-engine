@@ -28,6 +28,15 @@ target_link_libraries(obme_cli
         obme_core
 )
 
+add_executable(obme_bench
+    benchmarks/benchmark_engine.cpp
+)
+
+target_link_libraries(obme_bench
+    PRIVATE
+        obme_core
+)
+
 include(FetchContent)
 FetchContent_Declare(
     googletest

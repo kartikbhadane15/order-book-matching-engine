@@ -82,14 +82,13 @@ void TcpServer::stop() {
         return;
     }
 
-    if (listenFd_ >= 0) {
-        ::shutdown(listenFd_, SHUT_RDWR);
-        ::close(listenFd_);
-        listenFd_ = -1;
-    }
-
     if (serverThread_.joinable()) {
         serverThread_.join();
+    }
+
+    if (listenFd_ >= 0) {
+        ::close(listenFd_);
+        listenFd_ = -1;
     }
 }
 

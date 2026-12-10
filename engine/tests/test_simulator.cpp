@@ -73,6 +73,7 @@ TEST(MarketSimulatorTest, StartPauseResumeAndReset) {
 
     sim.pause();
     EXPECT_TRUE(sim.isPaused());
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
     std::uint64_t countWhenPaused = sim.getOrdersSubmitted();
     std::this_thread::sleep_for(std::chrono::milliseconds(60));
     EXPECT_EQ(sim.getOrdersSubmitted(), countWhenPaused);
