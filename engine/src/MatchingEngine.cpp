@@ -1,30 +1,13 @@
 #include "MatchingEngine.hpp"
 
+#include <algorithm>
+
 namespace obme {
 
+MatchingEngine::MatchingEngine(RiskManager riskManager)
+    : riskManager_(std::move(riskManager)) {}
+
 OrderResult MatchingEngine::submitOrder(OrderSide side, OrderType type, Price price, Quantity quantity) {
-    if (quantity <= 0) {
-        Order rejected;
-        rejected.side = side;
-        rejected.type = type;
-        rejected.price = price;
-        rejected.originalQuantity = quantity;
-        rejected.remainingQuantity = quantity;
-        rejected.status = OrderStatus::Rejected;
-        return OrderResult{false, "Quantity must be positive", rejected, {}};
-    }
-
-    if (type == OrderType::Limit && price <= 0) {
-        Order rejected;
-        rejected.side = side;
-        rejected.type = type;
-        rejected.price = price;
-        rejected.originalQuantity = quantity;
-        rejected.remainingQuantity = quantity;
-        rejected.status = OrderStatus::Rejected;
-        return OrderResult{false, "Limit order price must be positive", rejected, {}};
-    }
-
     Order order;
     order.id = nextOrderId_++;
     order.side = side;
@@ -33,8 +16,45 @@ OrderResult MatchingEngine::submitOrder(OrderSide side, OrderType type, Price pr
     order.originalQuantity = quantity;
     order.remainingQuantity = quantity;
     order.status = OrderStatus::New;
-    order.sequence = ++sequence_;
 
+    return validateAndProcess(order);
+}
+
+OrderResult MatchingEngine::submitOrderWithId(
+    OrderId id,
+    OrderSide side,
+    OrderType type,
+    Price price,
+    Quantity quantity) {
+    if (id >= nextOrderId_) {
+        nextOrderId_ = id + 1;
+    }
+
+    Order order;
+    order.id = id;
+    order.side = side;
+    order.type = type;
+    order.price = (type == OrderType::Market) ? 0 : price;
+    order.originalQuantity = quantity;
+    order.remainingQuantity = quantity;
+    order.status = OrderStatus::New;
+
+    return validateAndProcess(order);
+}
+
+OrderResult MatchingEngine::validateAndProcess(Order order) {
+    std::optional<Price> refPrice = (order.side == OrderSide::Buy)
+        ? book_.getBestAsk()
+        : book_.getBestBid();
+
+    RiskCheckResult risk = riskManager_.validateOrder(order, refPrice);
+    if (!risk.accepted) {
+        order.status = OrderStatus::Rejected;
+        return OrderResult{false, risk.reason, order, {}};
+    }
+
+    order.sequence = ++sequence_;
+    riskManager_.onOrderAccepted(order);
     return processOrder(order);
 }
 
@@ -43,6 +63,7 @@ OrderResult MatchingEngine::processOrder(Order order) {
 
     for (const auto& trade : executed) {
         trades_.push_back(trade);
+        riskManager_.onTrade(trade, order.side, order.type);
     }
 
     if (!order.isFilled()) {
@@ -58,7 +79,15 @@ OrderResult MatchingEngine::processOrder(Order order) {
 }
 
 bool MatchingEngine::cancelOrder(OrderId id) {
-    return book_.cancelOrder(id);
+    auto existing = book_.getOrder(id);
+    if (!existing.has_value()) {
+        return false;
+    }
+    if (book_.cancelOrder(id)) {
+        riskManager_.onOrderCancelled(*existing);
+        return true;
+    }
+    return false;
 }
 
 OrderResult MatchingEngine::modifyOrder(OrderId id, Price newPrice, Quantity newQuantity) {
@@ -80,6 +109,7 @@ OrderResult MatchingEngine::modifyOrder(OrderId id, Price newPrice, Quantity new
 
     // Price changed or quantity increased: lose time priority and re-submit.
     book_.cancelOrder(id);
+    riskManager_.onOrderCancelled(*existing);
 
     Order replacement;
     replacement.id = id;
@@ -89,8 +119,21 @@ OrderResult MatchingEngine::modifyOrder(OrderId id, Price newPrice, Quantity new
     replacement.originalQuantity = newQuantity;
     replacement.remainingQuantity = newQuantity;
     replacement.status = OrderStatus::New;
-    replacement.sequence = ++sequence_;
 
+    std::optional<Price> refPrice = (replacement.side == OrderSide::Buy)
+        ? book_.getBestAsk()
+        : book_.getBestBid();
+    RiskCheckResult risk = riskManager_.validateOrder(replacement, refPrice, /*isModification=*/true);
+    if (!risk.accepted) {
+        // Restore original order if modification fails risk check.
+        book_.addOrder(*existing);
+        riskManager_.onOrderAccepted(*existing);
+        replacement.status = OrderStatus::Rejected;
+        return OrderResult{false, risk.reason, replacement, {}};
+    }
+
+    replacement.sequence = ++sequence_;
+    riskManager_.onOrderAccepted(replacement);
     return processOrder(replacement);
 }
 
@@ -124,6 +167,10 @@ const std::vector<Trade>& MatchingEngine::getTrades() const {
 
 std::size_t MatchingEngine::activeOrderCount() const {
     return book_.orderCount();
+}
+
+const RiskManager& MatchingEngine::getRiskManager() const {
+    return riskManager_;
 }
 
 }  // namespace obme

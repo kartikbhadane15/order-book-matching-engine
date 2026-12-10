@@ -79,5 +79,8 @@ int main() {
     std::cout << "Cancel order #2: " << (cancelled ? "SUCCESS" : "NOT FOUND") << "\n";
     printDepth(engine);
 
+    std::cout << "\nSubmitting oversized order (qty=999999) to test pre-trade risk...\n";
+    printResult(engine.submitOrder(obme::OrderSide::Buy, obme::OrderType::Limit, 10000, 999999));
+
     return 0;
 }
