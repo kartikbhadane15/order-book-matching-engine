@@ -50,6 +50,7 @@ private:
     std::thread serverThread_;
 
     mutable std::mutex clientsMutex_;
+    std::mutex sendMutex_;
     std::unordered_map<int, ClientState> clients_;
 
     void runLoop();

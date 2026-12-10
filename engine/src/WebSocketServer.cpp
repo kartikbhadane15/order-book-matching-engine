@@ -245,6 +245,7 @@ void WebSocketServer::broadcast(const std::string& message) {
     }
 
     for (int fd : fds) {
+        std::lock_guard<std::mutex> sendLock(sendMutex_);
         if (!sendFrame(fd, 0x1, message)) {
             removeClient(fd);
         }
@@ -426,11 +427,13 @@ bool WebSocketServer::handleFrames(int fd, ClientState& state) {
             return false;
         }
         if (opcode == 0x9) {
+            std::lock_guard<std::mutex> sendLock(sendMutex_);
             if (!sendFrame(fd, 0xA, payload)) return false;
             continue;
         }
         if (opcode == 0x1 && !payload.empty()) {
             std::string reply = handleClientMessage(payload);
+            std::lock_guard<std::mutex> sendLock(sendMutex_);
             if (!sendFrame(fd, 0x1, reply)) {
                 return false;
             }

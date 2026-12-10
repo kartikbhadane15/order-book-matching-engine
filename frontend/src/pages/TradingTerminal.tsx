@@ -13,6 +13,7 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
   const [orderType, setOrderType] = useState<OrderType>('LIMIT');
   const [price, setPrice] = useState('10000');
   const [quantity, setQuantity] = useState('10');
+  const [showGuide, setShowGuide] = useState(true);
 
   const bestBid = state.bids.length > 0 ? state.bids[0].price : null;
   const bestAsk = state.asks.length > 0 ? state.asks[0].price : null;
@@ -40,22 +41,52 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
 
   return (
     <div className="space-y-4">
-      {/* Top Quote Bar */}
+      {/* Beginner Guide Banner */}
+      {showGuide && (
+        <div className="rounded-lg border border-sky-800/60 bg-sky-950/30 p-4 text-xs text-slate-300">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="font-semibold text-sky-300">
+                How this Order Book works (Quick Guide)
+              </div>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-slate-300">
+                <li>
+                  <strong className="text-emerald-400">Buyers (Bids)</strong> list the highest price they are willing to pay.
+                </li>
+                <li>
+                  <strong className="text-rose-400">Sellers (Asks)</strong> list the lowest price they are willing to accept.
+                </li>
+                <li>
+                  When a Buy price meets or beats a Sell price (or you send a <strong>Market</strong> order), the C++ engine matches them into a <strong>Trade</strong> immediately.
+                </li>
+              </ul>
+            </div>
+            <button
+              onClick={() => setShowGuide(false)}
+              className="shrink-0 rounded bg-slate-800 px-2 py-1 text-slate-400 hover:text-slate-200"
+            >
+              Hide
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Top Summary Bar */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-          <div className="text-xs text-slate-400">Best Bid</div>
+          <div className="text-xs text-slate-400">Best Buyer (Bid)</div>
           <div className="mt-1 font-mono text-lg font-semibold text-emerald-400">
             {bestBid !== null ? bestBid : 'N/A'}
           </div>
         </div>
         <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-          <div className="text-xs text-slate-400">Best Ask</div>
+          <div className="text-xs text-slate-400">Best Seller (Ask)</div>
           <div className="mt-1 font-mono text-lg font-semibold text-rose-400">
             {bestAsk !== null ? bestAsk : 'N/A'}
           </div>
         </div>
         <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-          <div className="text-xs text-slate-400">Spread</div>
+          <div className="text-xs text-slate-400">Price Gap (Spread)</div>
           <div className="mt-1 font-mono text-lg font-semibold text-slate-100">
             {spread !== null ? spread : 'N/A'}
           </div>
@@ -70,25 +101,27 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
 
       {state.lastError && (
         <div className="rounded-lg border border-rose-800 bg-rose-950/60 px-4 py-2 text-sm text-rose-300">
-          Engine Notice: {state.lastError}
+          Risk / Engine Notice: {state.lastError}
         </div>
       )}
 
-      {/* Main 3-Column Terminal Grid */}
+      {/* Main 3-Column Layout */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Order Book */}
         <div className="rounded-lg border border-slate-800 bg-slate-900 p-4">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-300">
-            Order Book
-          </h2>
+          <h2 className="text-sm font-semibold text-slate-200">Live Order Book</h2>
+          <p className="mb-3 text-xs text-slate-400">
+            Waiting orders sorted by best price
+          </p>
           <div className="grid grid-cols-3 border-b border-slate-800 pb-1 text-xs text-slate-400">
             <span>Price</span>
-            <span className="text-right">Quantity</span>
+            <span className="text-right">Qty</span>
             <span className="text-right">Orders</span>
           </div>
 
           <div className="mt-2 space-y-1">
-            {[...state.asks].slice(0, 8).reverse().map((level) => (
+            <div className="text-[11px] font-medium text-rose-400/80">Sellers (Asks)</div>
+            {[...state.asks].slice(0, 6).reverse().map((level) => (
               <div
                 key={`ask-${level.price}`}
                 className="relative grid grid-cols-3 items-center rounded px-1.5 py-0.5 font-mono text-xs"
@@ -103,16 +136,17 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
               </div>
             ))}
             {state.asks.length === 0 && (
-              <div className="py-2 text-center text-xs text-slate-500">No resting asks</div>
+              <div className="py-2 text-center text-xs text-slate-500">No waiting sellers</div>
             )}
           </div>
 
           <div className="my-2 border-y border-slate-800 py-1 text-center font-mono text-xs text-slate-400">
-            Spread: {spread !== null ? spread : 'N/A'}
+            Gap (Spread): {spread !== null ? spread : 'N/A'}
           </div>
 
           <div className="space-y-1">
-            {state.bids.slice(0, 8).map((level) => (
+            <div className="text-[11px] font-medium text-emerald-400/80">Buyers (Bids)</div>
+            {state.bids.slice(0, 6).map((level) => (
               <div
                 key={`bid-${level.price}`}
                 className="relative grid grid-cols-3 items-center rounded px-1.5 py-0.5 font-mono text-xs"
@@ -127,16 +161,18 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
               </div>
             ))}
             {state.bids.length === 0 && (
-              <div className="py-2 text-center text-xs text-slate-500">No resting bids</div>
+              <div className="py-2 text-center text-xs text-slate-500">No waiting buyers</div>
             )}
           </div>
         </div>
 
-        {/* Order Entry */}
+        {/* Place an Order */}
         <div className="rounded-lg border border-slate-800 bg-slate-900 p-4">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-300">
-            Order Entry
-          </h2>
+          <h2 className="text-sm font-semibold text-slate-200">Place an Order</h2>
+          <p className="mb-3 text-xs text-slate-400">
+            Send a real order to the C++ matching engine
+          </p>
+
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -173,7 +209,7 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
                     : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
                 }`}
               >
-                LIMIT
+                LIMIT (Set Price)
               </button>
               <button
                 type="button"
@@ -184,8 +220,14 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
                     : 'bg-slate-800 text-slate-400 hover:bg-slate-700'
                 }`}
               >
-                MARKET
+                MARKET (Instant)
               </button>
+            </div>
+
+            <div className="text-[11px] text-slate-400">
+              {orderType === 'LIMIT'
+                ? 'Limit order waits in the book if no match is available at your price.'
+                : 'Market order fills immediately against the best available orders.'}
             </div>
 
             {orderType === 'LIMIT' && (
@@ -224,21 +266,45 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
               Submit {side} {orderType}
             </button>
           </form>
+
+          {/* 1-Click Beginner Actions */}
+          <div className="mt-4 border-t border-slate-800 pt-3">
+            <div className="mb-2 text-[11px] text-slate-400">Quick try (1 click):</div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={state.status !== 'connected'}
+                onClick={() => onSubmitOrder('BUY', 'MARKET', 0, 5)}
+                className="rounded bg-emerald-950/70 px-2 py-1.5 text-xs text-emerald-300 hover:bg-emerald-900/70 disabled:opacity-40"
+              >
+                Buy 5 Now (Market)
+              </button>
+              <button
+                type="button"
+                disabled={state.status !== 'connected'}
+                onClick={() => onSubmitOrder('SELL', 'MARKET', 0, 5)}
+                className="rounded bg-rose-950/70 px-2 py-1.5 text-xs text-rose-300 hover:bg-rose-900/70 disabled:opacity-40"
+              >
+                Sell 5 Now (Market)
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Recent Trades */}
         <div className="rounded-lg border border-slate-800 bg-slate-900 p-4">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-300">
-            Recent Trades
-          </h2>
+          <h2 className="text-sm font-semibold text-slate-200">Recent Executed Trades</h2>
+          <p className="mb-3 text-xs text-slate-400">
+            Matched buyer &amp; seller pairs
+          </p>
           <div className="grid grid-cols-4 border-b border-slate-800 pb-1 text-xs text-slate-400">
-            <span>ID</span>
+            <span>Trade</span>
             <span className="text-right">Price</span>
             <span className="text-right">Qty</span>
             <span className="text-right">Time</span>
           </div>
           <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
-            {state.trades.slice(0, 30).map((t) => (
+            {state.trades.slice(0, 25).map((t) => (
               <div
                 key={`trade-${t.id}-${t.sequence}`}
                 className="grid grid-cols-4 font-mono text-xs text-slate-200"
@@ -267,8 +333,8 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
 
       {/* Active Orders */}
       <div className="rounded-lg border border-slate-800 bg-slate-900 p-4">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-300">
-          Active Orders ({activeOrders.length})
+        <h2 className="mb-2 text-sm font-semibold text-slate-200">
+          Your Open / Waiting Orders ({activeOrders.length})
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left font-mono text-xs">
@@ -278,7 +344,6 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
                 <th>Side</th>
                 <th>Type</th>
                 <th className="text-right">Price</th>
-                <th className="text-right">Orig Qty</th>
                 <th className="text-right">Remaining</th>
                 <th>Status</th>
                 <th className="text-right">Action</th>
@@ -293,8 +358,9 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
                   </td>
                   <td className="text-slate-300">{o.orderType}</td>
                   <td className="text-right">{o.price}</td>
-                  <td className="text-right">{o.originalQuantity}</td>
-                  <td className="text-right">{o.remainingQuantity}</td>
+                  <td className="text-right">
+                    {o.remainingQuantity} / {o.originalQuantity}
+                  </td>
                   <td className="text-amber-400">{o.status}</td>
                   <td className="text-right">
                     <button
@@ -308,8 +374,8 @@ export function TradingTerminal({ state, onSubmitOrder, onCancelOrder }: Props) 
               ))}
               {activeOrders.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-4 text-center text-slate-500">
-                    No active orders
+                  <td colSpan={7} className="py-4 text-center text-slate-500">
+                    No open orders right now — submit a Limit order above to see it here.
                   </td>
                 </tr>
               )}

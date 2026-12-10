@@ -6,14 +6,12 @@ import { OrderManagement } from './pages/OrderManagement';
 import { Portfolio } from './pages/Portfolio';
 import { TradingTerminal } from './pages/TradingTerminal';
 
-type PageKey = 'terminal' | 'analytics' | 'orders' | 'portfolio' | 'monitor';
+type PageKey = 'terminal' | 'orders_portfolio' | 'charts_monitor';
 
 const TABS: Array<{ key: PageKey; label: string }> = [
-  { key: 'terminal', label: 'Trading Terminal' },
-  { key: 'analytics', label: 'Market Analytics' },
-  { key: 'orders', label: 'Order Management' },
-  { key: 'portfolio', label: 'Portfolio (Sim)' },
-  { key: 'monitor', label: 'Engine Monitor' },
+  { key: 'terminal', label: 'Order Book & Trade' },
+  { key: 'orders_portfolio', label: 'Orders & Portfolio (Sim)' },
+  { key: 'charts_monitor', label: 'Charts & Engine Status' },
 ];
 
 export function App() {
@@ -62,7 +60,15 @@ export function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl p-4">
+      <main className="mx-auto max-w-7xl space-y-4 p-4">
+        {state.status !== 'connected' && (
+          <div className="rounded-lg border border-amber-700/60 bg-amber-950/40 px-4 py-3 text-xs text-amber-200">
+            <strong>Engine Offline:</strong> Waiting for C++ backend at{' '}
+            <code className="font-mono text-amber-100">{state.wsUrl}</code>. Start it with{' '}
+            <code className="font-mono text-amber-100">./build/engine/obme_cli --serve --sim</code>.
+          </div>
+        )}
+
         {page === 'terminal' && (
           <TradingTerminal
             state={state}
@@ -70,12 +76,25 @@ export function App() {
             onCancelOrder={cancelOrder}
           />
         )}
-        {page === 'analytics' && <MarketAnalytics state={state} />}
-        {page === 'orders' && (
-          <OrderManagement state={state} onCancelOrder={cancelOrder} />
+
+        {page === 'orders_portfolio' && (
+          <div className="space-y-6">
+            <Portfolio state={state} />
+            <div>
+              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-300">
+                Order History
+              </h2>
+              <OrderManagement state={state} onCancelOrder={cancelOrder} />
+            </div>
+          </div>
         )}
-        {page === 'portfolio' && <Portfolio state={state} />}
-        {page === 'monitor' && <EngineMonitor state={state} />}
+
+        {page === 'charts_monitor' && (
+          <div className="space-y-6">
+            <EngineMonitor state={state} />
+            <MarketAnalytics state={state} />
+          </div>
+        )}
       </main>
     </div>
   );
