@@ -3,6 +3,9 @@ add_library(obme_core STATIC
     src/MatchingEngine.cpp
     src/RiskManager.cpp
     src/EnginePipeline.cpp
+    src/JsonCodec.cpp
+    src/TcpServer.cpp
+    src/WebSocketServer.cpp
 )
 
 target_include_directories(obme_core
@@ -36,6 +39,7 @@ add_executable(obme_tests
     tests/test_matching_engine.cpp
     tests/test_risk_manager.cpp
     tests/test_pipeline.cpp
+    tests/test_networking.cpp
 )
 
 target_link_libraries(obme_tests

@@ -1,9 +1,14 @@
 #include "EnginePipeline.hpp"
+#include "JsonCodec.hpp"
 #include "MatchingEngine.hpp"
+#include "TcpServer.hpp"
+#include "WebSocketServer.hpp"
 
 #include <atomic>
+#include <csignal>
 #include <iomanip>
 #include <iostream>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -59,7 +64,65 @@ void printResult(const obme::OrderResult& res) {
 
 }  // namespace
 
-int main() {
+int runServerMode(std::uint16_t tcpPort, std::uint16_t wsPort) {
+    static std::atomic<bool> keepRunning{true};
+    std::signal(SIGINT, [](int) { keepRunning.store(false); });
+    std::signal(SIGTERM, [](int) { keepRunning.store(false); });
+
+    obme::EnginePipeline pipeline;
+    obme::TcpServer tcp(pipeline, tcpPort);
+    obme::WebSocketServer ws(pipeline, wsPort);
+
+    std::atomic<std::uint64_t> tradesExecuted{0};
+    pipeline.setMarketDataCallback([&](const obme::MarketDataEvent& ev) {
+        if (ev.type == obme::MarketDataEventType::TradeExecuted) {
+            tradesExecuted.fetch_add(1, std::memory_order_relaxed);
+        }
+        ws.broadcast(obme::JsonCodec::serializeMarketDataEvent(ev));
+        obme::EngineStats stats{
+            pipeline.getCommandsProcessed(),
+            tradesExecuted.load(std::memory_order_relaxed),
+            0,
+            pipeline.getCommandQueueSize(),
+            ws.connectedClientCount(),
+        };
+        ws.broadcast(obme::JsonCodec::serializeStats(stats));
+    });
+
+    pipeline.start();
+    if (!tcp.start()) {
+        std::cerr << "Failed to start TCP server on port " << tcpPort << "\n";
+        pipeline.stop();
+        return 1;
+    }
+    if (!ws.start()) {
+        std::cerr << "Failed to start WebSocket server on port " << wsPort << "\n";
+        tcp.stop();
+        pipeline.stop();
+        return 1;
+    }
+
+    std::cout << "Order Book Matching Engine Server running:\n"
+              << "  TCP Order Entry : 127.0.0.1:" << tcp.getPort() << "\n"
+              << "  WebSocket Feed  : ws://127.0.0.1:" << ws.getPort() << "\n"
+              << "Press Ctrl+C to stop.\n";
+
+    while (keepRunning.load()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+
+    std::cout << "\nShutting down servers...\n";
+    ws.stop();
+    tcp.stop();
+    pipeline.stop();
+    return 0;
+}
+
+int main(int argc, char* argv[]) {
+    if (argc > 1 && std::string(argv[1]) == "--serve") {
+        return runServerMode(9001, 9002);
+    }
+
     obme::MatchingEngine engine;
 
     std::cout << "Order Book Matching Engine — Phase 1 CLI Demo\n";
