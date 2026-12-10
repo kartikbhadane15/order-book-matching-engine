@@ -1,1 +1,18 @@
 @import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+}
+
+.stripe-card {
+  background-color: #ffffff;
+  border: 1px solid #e3e8ee;
+  border-radius: 0.75rem;
+  box-shadow: 0 2px 5px -1px rgba(50, 50, 93, 0.05), 0 1px 3px -1px rgba(0, 0, 0, 0.03);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
