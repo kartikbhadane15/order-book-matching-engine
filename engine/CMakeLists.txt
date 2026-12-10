@@ -6,6 +6,7 @@ add_library(obme_core STATIC
     src/JsonCodec.cpp
     src/TcpServer.cpp
     src/WebSocketServer.cpp
+    src/MarketSimulator.cpp
 )
 
 target_include_directories(obme_core
@@ -40,6 +41,7 @@ add_executable(obme_tests
     tests/test_risk_manager.cpp
     tests/test_pipeline.cpp
     tests/test_networking.cpp
+    tests/test_simulator.cpp
 )
 
 target_link_libraries(obme_tests

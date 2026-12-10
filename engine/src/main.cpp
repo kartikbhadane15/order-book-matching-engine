@@ -1,5 +1,6 @@
 #include "EnginePipeline.hpp"
 #include "JsonCodec.hpp"
+#include "MarketSimulator.hpp"
 #include "MatchingEngine.hpp"
 #include "TcpServer.hpp"
 #include "WebSocketServer.hpp"
@@ -64,7 +65,7 @@ void printResult(const obme::OrderResult& res) {
 
 }  // namespace
 
-int runServerMode(std::uint16_t tcpPort, std::uint16_t wsPort) {
+int runServerMode(std::uint16_t tcpPort, std::uint16_t wsPort, bool enableSim) {
     static std::atomic<bool> keepRunning{true};
     std::signal(SIGINT, [](int) { keepRunning.store(false); });
     std::signal(SIGTERM, [](int) { keepRunning.store(false); });
@@ -72,6 +73,7 @@ int runServerMode(std::uint16_t tcpPort, std::uint16_t wsPort) {
     obme::EnginePipeline pipeline;
     obme::TcpServer tcp(pipeline, tcpPort);
     obme::WebSocketServer ws(pipeline, wsPort);
+    obme::MarketSimulator simulator(pipeline);
 
     std::atomic<std::uint64_t> tradesExecuted{0};
     pipeline.setMarketDataCallback([&](const obme::MarketDataEvent& ev) {
@@ -102,9 +104,14 @@ int runServerMode(std::uint16_t tcpPort, std::uint16_t wsPort) {
         return 1;
     }
 
+    if (enableSim) {
+        simulator.start();
+    }
+
     std::cout << "Order Book Matching Engine Server running:\n"
               << "  TCP Order Entry : 127.0.0.1:" << tcp.getPort() << "\n"
               << "  WebSocket Feed  : ws://127.0.0.1:" << ws.getPort() << "\n"
+              << "  Simulator       : " << (enableSim ? "RUNNING" : "OFF") << "\n"
               << "Press Ctrl+C to stop.\n";
 
     while (keepRunning.load()) {
@@ -112,6 +119,7 @@ int runServerMode(std::uint16_t tcpPort, std::uint16_t wsPort) {
     }
 
     std::cout << "\nShutting down servers...\n";
+    simulator.stop();
     ws.stop();
     tcp.stop();
     pipeline.stop();
@@ -119,8 +127,15 @@ int runServerMode(std::uint16_t tcpPort, std::uint16_t wsPort) {
 }
 
 int main(int argc, char* argv[]) {
-    if (argc > 1 && std::string(argv[1]) == "--serve") {
-        return runServerMode(9001, 9002);
+    bool serve = false;
+    bool sim = false;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg(argv[i]);
+        if (arg == "--serve") serve = true;
+        if (arg == "--sim") sim = true;
+    }
+    if (serve) {
+        return runServerMode(9001, 9002, sim);
     }
 
     obme::MatchingEngine engine;
