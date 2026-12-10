@@ -1,33 +1,80 @@
 # Order Book Matching Engine
 
-A locally running C++20 limit order book and matching engine with price-time priority and a React + TypeScript trading dashboard, built incrementally.
+A locally running, multithreaded C++20 limit order book and matching engine with price-time priority, pre-trade risk checks, TCP/WebSocket networking, synthetic market simulation, and a React + TypeScript trading dashboard.
 
-## Current Status: Phase 6 — Frontend Trading Dashboard
+## Features
 
-Implemented:
-- **Phase 1 — Core Matching Engine**: `Order`, `Trade`, `OrderBook` (FIFO price-time priority), `MatchingEngine` (limit/market, fills, cancel, modify, depth).
-- **Phase 2 — Pre-Trade Risk Management**: `RiskManager` with configurable limits and simulated `AccountState`.
-- **Phase 3 — Multithreading**: `BoundedQueue<T>` and `EnginePipeline` (single-writer matching thread + market-data publisher thread).
-- **Phase 4 — Networking**: `JsonCodec`, `TcpServer` (`127.0.0.1:9001`), `WebSocketServer` (`ws://127.0.0.1:9002`), and [docs/NETWORK_PROTOCOL.md](docs/NETWORK_PROTOCOL.md).
-- **Phase 5 — Synthetic Market Simulator**: `MarketSimulator` generating deterministic or live simulated order flow through `EnginePipeline`.
-- **Phase 6 — React + TypeScript Dashboard**: Dark-mode trading UI (`frontend/`) with 5 pages: Trading Terminal, Market Analytics, Order Management, Portfolio (Simulation), and Engine Monitor, connected via WebSocket to the C++ engine.
+- **Core Matching Engine**: Price-time priority (FIFO) limit order book using integer price ticks (`int64_t`) and integer quantities, supporting limit orders, market orders, partial/full fills, multiple executions, O(1) cancellation, and priority-preserving/losing modification.
+- **Pre-Trade Risk Management**: Configurable max order quantity, max notional value, simulated buying power reservation/release, long/short position limits, and duplicate order-ID prevention.
+- **Multithreaded Pipeline**: Multiple producer threads, mutex/condition-variable `BoundedQueue<T>` with backpressure, single-writer matching thread, and dedicated market-data publishing thread.
+- **Networking**: Local POSIX TCP order-entry server (`127.0.0.1:9001`, newline-delimited JSON) and RFC 6455 WebSocket server (`ws://127.0.0.1:9002`) with snapshot sync on connect/reconnect.
+- **Synthetic Market Simulator**: Deterministic seeded or live simulated BUY/SELL limit orders, market orders, and cancellations submitted through the real engine pipeline.
+- **React + TypeScript Dashboard**: Dark-mode 5-page terminal (Trading Terminal, Market Analytics, Order Management, Simulated Portfolio, Engine Monitor).
+
+## Architecture
+
+```text
+React + TypeScript Dashboard (frontend/)
+                 |
+       WebSocket (ws://127.0.0.1:9002)
+                 |
+         WebSocketServer
+                 |
+        MarketDataPublisher Thread
+                 ^
+                 |
+          Matching Thread (Single Writer)
+        (MatchingEngine + OrderBook + RiskManager)
+                 ^
+                 | (BoundedQueue)
+      Producers (TcpServer :9001, WebSocketServer :9002, MarketSimulator)
+```
+
+## Technology Stack
+
+- **Backend**: C++20, CMake, STL, POSIX sockets (`poll`), GoogleTest / CTest, ASan & TSan
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, WebSocket
 
 ## Build and Run
 
-### Backend (C++20)
+See [docs/BUILD_INSTRUCTIONS.md](docs/BUILD_INSTRUCTIONS.md) for full details.
+
 ```bash
+# Build & test C++ engine
 cmake -S . -B build
 cmake --build build -j4
 ctest --test-dir build --output-on-failure
 
-# Start local TCP + WebSocket server with live simulator:
+# Start server with live simulator
 ./build/engine/obme_cli --serve --sim
+
+# Start React dashboard (in another terminal)
+cd frontend && npm install && npm run dev
 ```
 
-### Frontend (React + Vite)
-```bash
-cd frontend
-npm install
-npm run dev
-```
-Open `http://localhost:5173` while `./build/engine/obme_cli --serve --sim` is running.
+## Measured Benchmarks
+
+Measured on **Apple M4 (`arm64`)**, **Apple clang 21.0.0**, **Release (`-O3`)** via `obme_bench` (full details in [docs/BENCHMARKS.md](docs/BENCHMARKS.md)):
+
+| Order Events | Orders / sec | Avg Latency (ns) | P50 (ns) | P95 (ns) | P99 (ns) | Executed Trades |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10,000 | 2,535,148.6 | 342.2 | 250.0 | 625.0 | 1,292.0 | 7,417 |
+| 100,000 | 3,261,166.4 | 257.9 | 167.0 | 500.0 | 917.0 | 74,492 |
+| 1,000,000 | 7,071,681.5 | 115.8 | 83.0 | 208.0 | 334.0 | 746,034 |
+
+Both **AddressSanitizer** and **ThreadSanitizer** pass all **25/25** tests with zero errors.
+
+## Documentation
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [docs/MATCHING_LOGIC.md](docs/MATCHING_LOGIC.md)
+- [docs/NETWORK_PROTOCOL.md](docs/NETWORK_PROTOCOL.md)
+- [docs/BUILD_INSTRUCTIONS.md](docs/BUILD_INSTRUCTIONS.md)
+- [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
+
+## Known Limitations & Future Improvements
+
+- Single instrument (`OrderBook`) per engine instance; multi-symbol routing can be added by mapping symbol keys to per-symbol books/threads.
+- Simulated single-account risk state; multi-account/session authentication can be layered onto `RiskManager`.
+- In-memory state only; optional SQLite persistence for trade history and snapshots can be added without changing the core matching path.
+- Per-order engine latency histograms are not yet streamed over WebSocket `STATS` (Engine Monitor displays `N/A (not measured)`).
