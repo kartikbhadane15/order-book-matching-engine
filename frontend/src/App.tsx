@@ -1,44 +1,124 @@
-import { useState } from 'react';
-import { useEngineSocket } from './hooks/useEngineSocket';
+import { useRef, useState } from 'react';
+import { InteractiveTutorial } from './components/InteractiveTutorial';
+import { useEngineSocket, type EngineState } from './hooks/useEngineSocket';
 import { EngineMonitor } from './pages/EngineMonitor';
 import { MarketAnalytics } from './pages/MarketAnalytics';
 import { OrderManagement } from './pages/OrderManagement';
 import { Portfolio } from './pages/Portfolio';
 import { TradingTerminal } from './pages/TradingTerminal';
+import type { OrderSide, OrderType, SpreadPoint } from './types/engine';
+import { LocalOrderBook, type SimulationSnapshot } from './utils/localOrderBook';
 
-type PageKey = 'terminal' | 'orders_portfolio' | 'charts_monitor';
+type PageKey = 'terminal' | 'tutorial' | 'orders_portfolio' | 'charts_monitor';
 
-const NAV_ITEMS: Array<{ key: PageKey; label: string; subtitle: string }> = [
+const NAV_ITEMS: Array<{
+  key: PageKey;
+  label: string;
+  subtitle: string;
+  badge?: string;
+}> = [
   { key: 'terminal', label: 'Order Book & Trade', subtitle: 'Live book, order entry & trades' },
+  {
+    key: 'tutorial',
+    label: 'Interactive Tutorial',
+    subtitle: 'Step-by-step matching lessons',
+    badge: 'Learn',
+  },
   { key: 'orders_portfolio', label: 'Orders & Portfolio', subtitle: 'Simulated balances & blotter' },
   { key: 'charts_monitor', label: 'Analytics & System', subtitle: 'Charts & C++ engine health' },
 ];
 
 export function App() {
   const [page, setPage] = useState<PageKey>('terminal');
-  const { state, submitOrder, cancelOrder } = useEngineSocket();
+  const [useSandbox, setUseSandbox] = useState(false);
+
+  const { state: liveState, submitOrder: submitLiveOrder, cancelOrder: cancelLiveOrder } =
+    useEngineSocket();
+
+  const sandboxBookRef = useRef<LocalOrderBook>(new LocalOrderBook());
+  const [sandboxSnap, setSandboxSnap] = useState<SimulationSnapshot>(() =>
+    sandboxBookRef.current.reset(true)
+  );
+  const [sandboxSpreadHistory, setSandboxSpreadHistory] = useState<SpreadPoint[]>([]);
+
+  const updateSandboxState = (snap: SimulationSnapshot) => {
+    setSandboxSnap(snap);
+    const bestBid = snap.bids.length > 0 ? snap.bids[0].price : null;
+    const bestAsk = snap.asks.length > 0 ? snap.asks[0].price : null;
+    const spread = bestBid !== null && bestAsk !== null ? bestAsk - bestBid : null;
+    const midPrice = bestBid !== null && bestAsk !== null ? (bestBid + bestAsk) / 2 : null;
+    setSandboxSpreadHistory((prev) =>
+      [...prev, { sequence: prev.length + 1, spread, midPrice }].slice(-50)
+    );
+  };
+
+  const sandboxState: EngineState = {
+    status: 'connected',
+    wsUrl: 'in-browser://sandbox',
+    bids: sandboxSnap.bids,
+    asks: sandboxSnap.asks,
+    trades: sandboxSnap.trades,
+    orders: sandboxSnap.orders,
+    stats: {
+      ordersProcessed: sandboxSnap.orders.length,
+      tradesExecuted: sandboxSnap.trades.length,
+      activeOrders: sandboxSnap.orders.filter(
+        (o) => o.status === 'NEW' || o.status === 'PARTIALLY_FILLED'
+      ).length,
+      queueSize: 0,
+      connectedClients: 1,
+    },
+    ordersPerSecond: 0,
+    spreadHistory: sandboxSpreadHistory,
+    lastError: null,
+  };
+
+  const activeState = useSandbox ? sandboxState : liveState;
+
+  const handleSubmitOrder = (
+    side: OrderSide,
+    orderType: OrderType,
+    price: number,
+    quantity: number
+  ): boolean => {
+    if (useSandbox) {
+      updateSandboxState(sandboxBookRef.current.submitOrder(side, orderType, price, quantity));
+      return true;
+    }
+    return submitLiveOrder(side, orderType, price, quantity);
+  };
+
+  const handleCancelOrder = (orderId: number): boolean => {
+    if (useSandbox) {
+      updateSandboxState(sandboxBookRef.current.cancelOrder(orderId));
+      return true;
+    }
+    return cancelLiveOrder(orderId);
+  };
 
   const currentNav = NAV_ITEMS.find((n) => n.key === page)!;
 
-  const statusBadge =
-    state.status === 'connected'
-      ? 'bg-emerald-50 text-[#09825D] border-emerald-200'
-      : state.status === 'connecting'
-      ? 'bg-amber-50 text-amber-700 border-amber-200'
-      : 'bg-rose-50 text-[#DF1B41] border-rose-200';
+  const statusBadge = useSandbox
+    ? 'bg-[#635BFF]/10 text-[#635BFF] border-[#635BFF]/25'
+    : liveState.status === 'connected'
+    ? 'bg-emerald-50 text-[#09825D] border-emerald-200'
+    : liveState.status === 'connecting'
+    ? 'bg-amber-50 text-amber-700 border-amber-200'
+    : 'bg-rose-50 text-[#DF1B41] border-rose-200';
 
-  const dotColor =
-    state.status === 'connected'
-      ? 'bg-[#09825D]'
-      : state.status === 'connecting'
-      ? 'bg-amber-500'
-      : 'bg-[#DF1B41]';
+  const dotColor = useSandbox
+    ? 'bg-[#635BFF]'
+    : liveState.status === 'connected'
+    ? 'bg-[#09825D]'
+    : liveState.status === 'connecting'
+    ? 'bg-amber-500'
+    : 'bg-[#DF1B41]';
 
   return (
-    <div className="min-h-screen bg-[#F6F9FC] text-[#0A2540]">
-      <div className="mx-auto flex min-h-screen max-w-[1400px] flex-col md:flex-row">
-        {/* Stripe-style Left Sidebar */}
-        <aside className="w-full shrink-0 border-b border-[#E3E8EE] bg-white px-4 py-5 md:w-64 md:border-b-0 md:border-r">
+    <div className="min-h-screen w-full bg-[#F6F9FC] text-[#0A2540]">
+      <div className="flex min-h-screen w-full flex-col md:flex-row">
+        {/* Left Sidebar */}
+        <aside className="w-full shrink-0 border-b border-[#E3E8EE] bg-white px-3.5 py-4 md:w-60 md:border-b-0 md:border-r">
           <div className="flex items-center gap-2.5 px-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#635BFF] text-xs font-bold text-white shadow-sm">
               OB
@@ -47,7 +127,7 @@ export function App() {
               <div className="text-sm font-semibold tracking-tight text-[#0A2540]">
                 OBME Exchange
               </div>
-              <div className="text-[11px] text-[#697386]">Local C++20 Engine</div>
+              <div className="text-[11px] text-[#697386]">Free Local C++20 Engine</div>
             </div>
           </div>
 
@@ -64,7 +144,14 @@ export function App() {
                       : 'text-[#425466] hover:bg-[#F6F9FC] hover:text-[#0A2540]'
                   }`}
                 >
-                  <span className="text-xs">{item.label}</span>
+                  <span className="flex items-center justify-between gap-2 text-xs">
+                    <span>{item.label}</span>
+                    {item.badge && (
+                      <span className="rounded-full bg-[#635BFF]/10 px-2 py-0.5 text-[10px] font-semibold text-[#635BFF]">
+                        {item.badge}
+                      </span>
+                    )}
+                  </span>
                   <span className="hidden text-[11px] font-normal text-[#697386] md:block">
                     {item.subtitle}
                   </span>
@@ -73,23 +160,46 @@ export function App() {
             })}
           </nav>
 
+          {/* Engine Mode Switcher */}
           <div className="mt-6 hidden border-t border-[#E3E8EE] pt-4 md:block">
             <div className="px-2 text-[11px] font-medium uppercase tracking-wider text-[#697386]">
-              Connection
+              Simulation Mode
             </div>
-            <div className="mt-2 flex items-center gap-2 px-2 text-xs text-[#425466]">
+            <div className="mt-2 grid grid-cols-2 gap-1 rounded-lg bg-[#F6F9FC] p-1">
+              <button
+                type="button"
+                onClick={() => setUseSandbox(false)}
+                className={`rounded-md py-1.5 text-[11px] font-medium transition ${
+                  !useSandbox ? 'bg-white text-[#0A2540] shadow-xs' : 'text-[#697386]'
+                }`}
+              >
+                Live C++
+              </button>
+              <button
+                type="button"
+                onClick={() => setUseSandbox(true)}
+                className={`rounded-md py-1.5 text-[11px] font-medium transition ${
+                  useSandbox ? 'bg-white text-[#635BFF] shadow-xs' : 'text-[#697386]'
+                }`}
+              >
+                Sandbox
+              </button>
+            </div>
+            <div className="mt-3 flex items-center gap-2 px-2 text-xs text-[#425466]">
               <span className={`h-2 w-2 rounded-full ${dotColor}`} />
-              <span className="capitalize">{state.status}</span>
+              <span className="capitalize">
+                {useSandbox ? 'Local Sandbox' : liveState.status}
+              </span>
             </div>
             <div className="mt-1 px-2 font-mono text-[11px] text-[#697386]">
-              {state.wsUrl}
+              {useSandbox ? 'in-browser FIFO' : liveState.wsUrl}
             </div>
           </div>
         </aside>
 
         {/* Main Workspace */}
         <div className="flex-1">
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E3E8EE] bg-white/80 px-6 py-4 backdrop-blur">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E3E8EE] bg-white/80 px-5 py-3.5 backdrop-blur">
             <div>
               <h1 className="text-base font-semibold tracking-tight text-[#0A2540]">
                 {currentNav.label}
@@ -97,57 +207,87 @@ export function App() {
               <p className="text-xs text-[#697386]">{currentNav.subtitle}</p>
             </div>
 
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${statusBadge}`}
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
-              {state.status === 'connected'
-                ? 'Live Engine Connected'
-                : state.status === 'connecting'
-                ? 'Connecting...'
-                : 'Engine Offline'}
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setUseSandbox((v) => !v)}
+                className="rounded-lg border border-[#E3E8EE] bg-white px-3 py-1.5 text-xs font-medium text-[#425466] hover:bg-[#F6F9FC]"
+              >
+                {useSandbox ? 'Switch to Live C++ Engine' : 'Switch to Quiet Sandbox'}
+              </button>
+
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${statusBadge}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${dotColor}`} />
+                {useSandbox
+                  ? 'Sandbox Simulator'
+                  : liveState.status === 'connected'
+                  ? 'Live Engine Connected'
+                  : liveState.status === 'connecting'
+                  ? 'Connecting...'
+                  : 'Engine Offline'}
+              </span>
+            </div>
           </header>
 
-          <main className="space-y-5 p-6">
-            {state.status !== 'connected' && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-                <strong>Engine Offline:</strong> Waiting for C++ backend at{' '}
-                <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono">
-                  {state.wsUrl}
-                </code>
-                . Start it with{' '}
-                <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono">
-                  ./build/engine/obme_cli --serve --sim
-                </code>
-                .
+          <main className="space-y-4 p-4 md:p-5">
+            {!useSandbox && liveState.status !== 'connected' && page !== 'tutorial' && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+                <div>
+                  <strong>C++ Engine Offline:</strong> Waiting for{' '}
+                  <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono">
+                    {liveState.wsUrl}
+                  </code>
+                  . Start it with{' '}
+                  <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono">
+                    ./build/engine/obme_cli --serve --sim
+                  </code>{' '}
+                  or simulate immediately in Sandbox mode.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setUseSandbox(true)}
+                  className="rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
+                >
+                  Use Sandbox Simulator
+                </button>
               </div>
             )}
 
             {page === 'terminal' && (
               <TradingTerminal
-                state={state}
-                onSubmitOrder={submitOrder}
-                onCancelOrder={cancelOrder}
+                state={activeState}
+                isSandbox={useSandbox}
+                sandboxSummary={sandboxSnap.lastSummary}
+                onSeedSandbox={() => updateSandboxState(sandboxBookRef.current.reset(true))}
+                onResetSandbox={() => updateSandboxState(sandboxBookRef.current.reset(false))}
+                onOpenTutorial={() => setPage('tutorial')}
+                onSubmitOrder={handleSubmitOrder}
+                onCancelOrder={handleCancelOrder}
               />
+            )}
+
+            {page === 'tutorial' && (
+              <InteractiveTutorial onGoToLiveTerminal={() => setPage('terminal')} />
             )}
 
             {page === 'orders_portfolio' && (
               <div className="space-y-6">
-                <Portfolio state={state} />
+                <Portfolio state={activeState} />
                 <div>
                   <h2 className="mb-3 text-sm font-semibold text-[#0A2540]">
                     Recent Orders (up to 50)
                   </h2>
-                  <OrderManagement state={state} onCancelOrder={cancelOrder} />
+                  <OrderManagement state={activeState} onCancelOrder={handleCancelOrder} />
                 </div>
               </div>
             )}
 
             {page === 'charts_monitor' && (
               <div className="space-y-6">
-                <EngineMonitor state={state} />
-                <MarketAnalytics state={state} />
+                <EngineMonitor state={activeState} />
+                <MarketAnalytics state={activeState} />
               </div>
             )}
           </main>
