@@ -1,15 +1,28 @@
 # Order Book Matching Engine
 
-A locally running, multithreaded C++20 limit order book and matching engine with price-time priority, pre-trade risk checks, TCP/WebSocket networking, synthetic market simulation, and a React + TypeScript trading dashboard.
+A 100% free, locally running, multithreaded C++20 limit order book and matching engine with price-time priority, pre-trade risk checks, TCP/WebSocket networking, synthetic market simulation, and a React + TypeScript trading dashboard with an interactive tutorial.
+
+- **Live Frontend Demo (Vercel):** https://frontend-git-main-kartik-ab.vercel.app (includes Interactive Tutorial & in-browser Sandbox Simulator)
 
 ## Features
 
 - **Core Matching Engine**: Price-time priority (FIFO) limit order book using integer price ticks (`int64_t`) and integer quantities, supporting limit orders, market orders, partial/full fills, multiple executions, O(1) cancellation, and priority-preserving/losing modification.
 - **Pre-Trade Risk Management**: Configurable max order quantity, max notional value, simulated buying power reservation/release, long/short position limits, and duplicate order-ID prevention.
 - **Multithreaded Pipeline**: Multiple producer threads, mutex/condition-variable `BoundedQueue<T>` with backpressure, single-writer matching thread, and dedicated market-data publishing thread.
-- **Networking**: Local POSIX TCP order-entry server (`127.0.0.1:9001`, newline-delimited JSON) and RFC 6455 WebSocket server (`ws://127.0.0.1:9002`) with snapshot sync on connect/reconnect.
+- **Networking**: Local POSIX TCP order-entry server (`127.0.0.1:9001`, newline-delimited JSON) and RFC 6455 WebSocket server (`ws://127.0.0.1:9002` or `$PORT`) with snapshot sync on connect/reconnect.
 - **Synthetic Market Simulator**: Deterministic seeded or live simulated BUY/SELL limit orders, market orders, and cancellations submitted through the real engine pipeline.
-- **React + TypeScript Dashboard**: Dark-mode 5-page terminal (Trading Terminal, Market Analytics, Order Management, Simulated Portfolio, Engine Monitor).
+- **React + TypeScript Dashboard**: Full-width dashboard with Order Book & Trade Terminal (live order impact preview & clickable book rows), **Interactive 6-Lesson Tutorial**, **In-Browser Sandbox Simulator** (with Auto-Simulate Market mode), Orders & Simulated Portfolio, and Analytics & Engine Monitor.
+
+## Screenshots
+
+### Interactive Tutorial (Step-by-Step Matching Lessons)
+![Interactive Tutorial](docs/images/tutorial.jpg)
+
+### Orders & Simulated Portfolio
+![Orders and Portfolio](docs/images/portfolio.jpg)
+
+### Analytics & C++ Engine Monitor
+![Analytics and System Monitor](docs/images/analytics.png)
 
 ## Architecture
 
