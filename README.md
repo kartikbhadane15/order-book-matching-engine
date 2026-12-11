@@ -2,7 +2,8 @@
 
 A 100% free, locally running, multithreaded C++20 limit order book and matching engine with price-time priority, pre-trade risk checks, TCP/WebSocket networking, synthetic market simulation, and a React + TypeScript trading dashboard with an interactive tutorial.
 
-- **Live Frontend Demo (Vercel):** https://frontend-git-main-kartik-ab.vercel.app (includes Interactive Tutorial & in-browser Sandbox Simulator)
+- **Live Frontend Demo (Vercel):** https://frontend-kartik-ab.vercel.app/
+  > **Note:** The C++ backend (`obme_cli`) is **not** hosted on the Vercel website — Vercel serves the React frontend with the **Interactive Tutorial** and **In-Browser Sandbox Simulator** (with **Auto-Simulate Market**). To run the live multithreaded C++20 engine, start `./build/engine/obme_cli --serve --sim` locally (see [Build and Run](#build-and-run) below).
 
 ## Features
 
