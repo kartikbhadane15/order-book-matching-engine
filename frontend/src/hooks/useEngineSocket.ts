@@ -10,7 +10,7 @@ import type {
   Trade,
 } from '../types/engine';
 
-const DEFAULT_WS_URL = 'ws://127.0.0.1:9002';
+const DEFAULT_WS_URL = import.meta.env.VITE_WS_URL || 'ws://127.0.0.1:9002';
 const MAX_HISTORY = 50;
 
 export interface EngineState {
@@ -26,7 +26,7 @@ export interface EngineState {
   lastError: string | null;
 }
 
-export function useEngineSocket(wsUrl: string = DEFAULT_WS_URL) {
+export function useEngineSocket(wsUrl: string = DEFAULT_WS_URL, enabled: boolean = true) {
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const lastRateSampleRef = useRef<{ time: number; count: number } | null>(null);
@@ -67,6 +67,10 @@ export function useEngineSocket(wsUrl: string = DEFAULT_WS_URL) {
   };
 
   useEffect(() => {
+    if (!enabled) {
+      setState((prev) => ({ ...prev, status: 'disconnected', wsUrl }));
+      return;
+    }
     let unmounted = false;
 
     const connect = () => {
@@ -215,7 +219,7 @@ export function useEngineSocket(wsUrl: string = DEFAULT_WS_URL) {
       }
       wsRef.current?.close();
     };
-  }, [wsUrl, recordDepth]);
+  }, [wsUrl, enabled, recordDepth]);
 
   const sendJson = useCallback((payload: object) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {

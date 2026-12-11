@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { InteractiveTutorial } from './components/InteractiveTutorial';
 import { useEngineSocket, type EngineState } from './hooks/useEngineSocket';
 import { EngineMonitor } from './pages/EngineMonitor';
@@ -28,12 +28,19 @@ const NAV_ITEMS: Array<{
   { key: 'charts_monitor', label: 'Analytics & System', subtitle: 'Charts & C++ engine health' },
 ];
 
+const isRemoteWithoutWs =
+  typeof window !== 'undefined' &&
+  window.location.hostname !== 'localhost' &&
+  window.location.hostname !== '127.0.0.1' &&
+  !import.meta.env.VITE_WS_URL;
+
 export function App() {
   const [page, setPage] = useState<PageKey>('terminal');
-  const [useSandbox, setUseSandbox] = useState(false);
+  const [useSandbox, setUseSandbox] = useState<boolean>(isRemoteWithoutWs);
+  const [autoSim, setAutoSim] = useState<boolean>(false);
 
   const { state: liveState, submitOrder: submitLiveOrder, cancelOrder: cancelLiveOrder } =
-    useEngineSocket();
+    useEngineSocket(undefined, !useSandbox);
 
   const sandboxBookRef = useRef<LocalOrderBook>(new LocalOrderBook());
   const [sandboxSnap, setSandboxSnap] = useState<SimulationSnapshot>(() =>
@@ -51,6 +58,29 @@ export function App() {
       [...prev, { sequence: prev.length + 1, spread, midPrice }].slice(-50)
     );
   };
+
+  useEffect(() => {
+    if (!useSandbox || !autoSim) return;
+    const timer = window.setInterval(() => {
+      const book = sandboxBookRef.current;
+      const cur = book.getSnapshot();
+      const mid =
+        cur.bids.length > 0 && cur.asks.length > 0
+          ? Math.round((cur.bids[0].price + cur.asks[0].price) / 2)
+          : 10050;
+      const side: OrderSide = Math.random() < 0.5 ? 'BUY' : 'SELL';
+      const isMarket = Math.random() < 0.25;
+      const qty = Math.floor(Math.random() * 8) + 2;
+      if (isMarket) {
+        updateSandboxState(book.submitOrder(side, 'MARKET', 0, qty));
+      } else {
+        const offset = (Math.floor(Math.random() * 5) - 2) * 50;
+        const price = Math.max(9500, mid + offset);
+        updateSandboxState(book.submitOrder(side, 'LIMIT', price, qty));
+      }
+    }, 900);
+    return () => clearInterval(timer);
+  }, [useSandbox, autoSim]);
 
   const sandboxState: EngineState = {
     status: 'connected',
@@ -208,6 +238,19 @@ export function App() {
             </div>
 
             <div className="flex items-center gap-2">
+              {useSandbox && (
+                <button
+                  type="button"
+                  onClick={() => setAutoSim((v) => !v)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                    autoSim
+                      ? 'border-emerald-200 bg-emerald-50 text-[#09825D]'
+                      : 'border-[#E3E8EE] bg-white text-[#425466] hover:bg-[#F6F9FC]'
+                  }`}
+                >
+                  {autoSim ? 'Pause Auto-Sim' : 'Auto-Simulate Market'}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setUseSandbox((v) => !v)}
