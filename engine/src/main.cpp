@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <csignal>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -137,7 +138,14 @@ int main(int argc, char* argv[]) {
         if (arg == "--sim") sim = true;
     }
     if (serve) {
-        return runServerMode(9001, 9002, sim);
+        std::uint16_t wsPort = 9002;
+        if (const char* envPort = std::getenv("PORT")) {
+            int parsed = std::atoi(envPort);
+            if (parsed > 0 && parsed <= 65535) {
+                wsPort = static_cast<std::uint16_t>(parsed);
+            }
+        }
+        return runServerMode(9001, wsPort, sim);
     }
 
     obme::MatchingEngine engine;
